@@ -53,6 +53,11 @@ func TestD3AgentCloseWaitsForTheReturnedCommandsCapture(t *testing.T) { d3Body(t
 
 // DIAGNOSTIC COPIES (throwaway branch, never merged): the same body, adjacent in
 // sort order, so every shard runs one beside the real test.
+func TestD3AgentCloseWaitsForTheReturnedCommandsCaptureDiagMany(t *testing.T) {
+	for i := 0; i < 40; i++ {
+		t.Run(fmt.Sprintf("n%02d", i), func(t *testing.T) { d3Body(t) })
+	}
+}
 func TestD3AgentCloseWaitsForTheReturnedCommandsCaptureDiag1(t *testing.T) { d3Body(t) }
 func TestD3AgentCloseWaitsForTheReturnedCommandsCaptureDiag2(t *testing.T) { d3Body(t) }
 func TestD3AgentCloseWaitsForTheReturnedCommandsCaptureDiag3(t *testing.T) { d3Body(t) }
@@ -93,6 +98,7 @@ func d3Diag(t *testing.T) (beforeRemove *time.Time) {
 				}
 			}
 		}
+		fmt.Fprintf(&b, "OWN CELL %s\nWAL EVENTS FROM THE LAST 3s:\n%s", d3DiagCellID, walRingDump(time.Now().Add(-3*time.Second)))
 		buf := make([]byte, 4<<20)
 		n := runtime.Stack(buf, true)
 		fmt.Fprintf(&b, "STACKS:\n%s\n", buf[:n])
@@ -105,6 +111,7 @@ func d3Diag(t *testing.T) (beforeRemove *time.Time) {
 }
 
 var d3DiagBase func(string)
+var d3DiagCellID string
 
 func d3Body(t *testing.T) {
 	beforeRemove := d3Diag(t)
@@ -117,6 +124,7 @@ func d3Body(t *testing.T) {
 	t.Cleanup(func() { *beforeRemove = time.Now() })
 	c, err := cell.CreateIn(t.TempDir(), cell.Options{Class: cell.HostBound})
 	must(t, err)
+	d3DiagCellID = c.ID
 	store := &closingCapture{start: make(chan struct{}), release: make(chan struct{})}
 	var release sync.Once
 	t.Cleanup(func() { release.Do(func() { close(store.release) }) })

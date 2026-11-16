@@ -104,8 +104,15 @@ type WAL struct {
 	owner string
 }
 
+// WALTrace is a DIAGNOSTIC hook (throwaway branch, never merged): it is told of
+// every write to a call log.
+var WALTrace func(op, path string)
+
 // OpenWAL opens the log at path and reports what it holds.
 func OpenWAL(path string) (*WAL, Recovery, error) {
+	if WALTrace != nil {
+		WALTrace("open", path)
+	}
 	w := &WAL{path: path, owner: path}
 	if err := repairLogTail(path); err != nil {
 		return nil, Recovery{}, err
@@ -194,6 +201,9 @@ func (w *WAL) append(r record) error {
 }
 
 func (w *WAL) appendLocked(r record, line []byte) error {
+	if WALTrace != nil {
+		WALTrace("append", w.path)
+	}
 	if err := os.MkdirAll(filepath.Dir(w.path), 0o700); err != nil {
 		return err
 	}
@@ -332,6 +342,9 @@ func (w *WAL) read() ([]record, error) {
 }
 
 func (w *WAL) rewrite(recs []record) error {
+	if WALTrace != nil {
+		WALTrace("rewrite", w.path)
+	}
 	var buf bytes.Buffer
 	for _, r := range recs {
 		line, err := json.Marshal(r)
