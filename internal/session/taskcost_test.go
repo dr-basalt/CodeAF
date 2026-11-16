@@ -348,6 +348,11 @@ func TestAClosedNodesDollarsAreStampedOnTheConversation(t *testing.T) {
 		model: "vendor/worker",
 	})
 	waitDoneNode(t, graph.node(id))
+	// The stamp is a deferred write ([Agent.stampSpend]), owed when the node
+	// closes and landed behind it; a reader settles it first, as every reader
+	// of meta.json must ([Agent.SettleWrites]). Reading straight after the
+	// node closed raced that write and lost about half the time.
+	agent.SettleWrites()
 
 	meta, err := LoadMeta(dir)
 	if err != nil {
