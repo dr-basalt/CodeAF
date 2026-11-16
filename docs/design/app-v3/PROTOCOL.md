@@ -2491,11 +2491,10 @@ topic views), `insight_factory_read` (the read of what arrived in a factory) and
 `Repo ask`, `Repo themes`, `Build with AI`, `Topic views`, `Factory read`,
 `Factory scout`), so a client can draw a role it does not know yet. They are
 errand roles (`agents.errand` `role`), not task roles. The ladder is the role's
-own pin, then the `insight` pin, then the engine's default for `insight`, then
-the small-work tier. `default` appears on `insight` only while the engine's
-default applies (`deepseek/deepseek-v4.1-flash` on `openrouter`, while OpenRouter
-is connected and the allowed models admit it); it is never written as a pin, and
-its absence means an unpinned `insight` follows its tier. `follows: "insight"`
+own pin, then the `insight` pin, then a small-work row the person wrote, then
+the model the person chose. Since 2026-11-16 the engine has no default model for
+`insight` (background seats follow the chosen model), so `default` is always
+absent; the key stays in the shape for older clients. `follows: "insight"`
 marks each override. Pins are stored in the `models.roles` row beside the other
 role pins and checked as the other pins are.
 
@@ -3487,7 +3486,7 @@ Errors contain no source text or credentials. Stale mutations return `conflict`.
 |---|---|---|
 | `knowledge.capture` | `{chat, message, text}` | admits a bounded passage from an actual saved agent reply; requires existing opt-in |
 
-Settings includes `knowledge_model`; `settings.set {knowledge_model}` changes the same profile row the terminal uses. Clearing it restores the default, `deepseek/deepseek-v4.1-flash`. Building the Library never changes a saved model choice.
+Settings includes `knowledge_model`; `settings.set {knowledge_model}` changes the same profile row the terminal uses. An empty `knowledge_model` means the Library follows the person's chosen model (the default); clearing it goes back to that. Building the Library never changes a saved model choice.
 
 `knowledge.recall` is an explicit read of saved guides, including while `enabled` is false. It does not enable capture, import chats or publish new knowledge. Automatic memory use remains gated by the profile setting.
 
