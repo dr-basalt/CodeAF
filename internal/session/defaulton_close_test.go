@@ -2,8 +2,15 @@ package session
 
 import (
 	"context"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/Agent-Field/codeaf/internal/cell"
 	"github.com/Agent-Field/codeaf/internal/cell/celltest"
@@ -42,11 +49,72 @@ func (s *closingSeat) Drain(ctx context.Context) error {
 
 // D3 requires process exit to wait for the capture whose command result was
 // already returned. The real agent close must reach the same pending recorder.
-func TestD3AgentCloseWaitsForTheReturnedCommandsCapture(t *testing.T) {
+func TestD3AgentCloseWaitsForTheReturnedCommandsCapture(t *testing.T) { d3Body(t) }
+
+// DIAGNOSTIC COPIES (throwaway branch, never merged): the same body, adjacent in
+// sort order, so every shard runs one beside the real test.
+func TestD3AgentCloseWaitsForTheReturnedCommandsCaptureDiag1(t *testing.T) { d3Body(t) }
+func TestD3AgentCloseWaitsForTheReturnedCommandsCaptureDiag2(t *testing.T) { d3Body(t) }
+func TestD3AgentCloseWaitsForTheReturnedCommandsCaptureDiag3(t *testing.T) { d3Body(t) }
+func TestD3AgentCloseWaitsForTheReturnedCommandsCaptureDiag4(t *testing.T) { d3Body(t) }
+
+// d3Diag registers, before the first TempDir, a cleanup that runs AFTER the
+// TempDir removal. When that removal failed it reports what is left behind.
+func d3Diag(t *testing.T) (beforeRemove *time.Time) {
+	bt := new(time.Time)
+	var base string
+	t.Cleanup(func() {
+		if !t.Failed() || base == "" {
+			return
+		}
+		var b strings.Builder
+		fmt.Fprintf(&b, "D3DIAG %s failed; base=%s beforeRemove=%s now=%s\n", t.Name(), base, bt.Format(time.RFC3339Nano), time.Now().Format(time.RFC3339Nano))
+		filepath.WalkDir(base, func(p string, d fs.DirEntry, err error) error {
+			if err != nil {
+				fmt.Fprintf(&b, "  walk %s: %v\n", p, err)
+				return nil
+			}
+			info, ierr := d.Info()
+			if ierr != nil {
+				return nil
+			}
+			late := ""
+			if info.ModTime().After(*bt) {
+				late = " AFTER-BEFORE-REMOVE"
+			}
+			fmt.Fprintf(&b, "  %s %s %d %s%s\n", info.Mode(), strings.TrimPrefix(p, base), info.Size(), info.ModTime().Format(time.RFC3339Nano), late)
+			return nil
+		})
+		if fds, err := os.ReadDir("/proc/self/fd"); err == nil {
+			for _, fd := range fds {
+				target, _ := os.Readlink("/proc/self/fd/" + fd.Name())
+				if strings.Contains(target, "TestD3") || strings.Contains(target, "codeaf-session-test-home") {
+					fmt.Fprintf(&b, "  fd %s -> %s\n", fd.Name(), target)
+				}
+			}
+		}
+		buf := make([]byte, 4<<20)
+		n := runtime.Stack(buf, true)
+		fmt.Fprintf(&b, "STACKS:\n%s\n", buf[:n])
+		fmt.Fprint(os.Stderr, b.String())
+	})
+	t.Cleanup(func() {})
+	// the base is set by the caller once CODEAF_HOME exists
+	d3DiagBase = func(dir string) { base = filepath.Dir(dir) }
+	return bt
+}
+
+var d3DiagBase func(string)
+
+func d3Body(t *testing.T) {
+	beforeRemove := d3Diag(t)
 	ctx, cancel := context.WithTimeout(t.Context(), executor.DrainWithin)
 	defer cancel()
 	celltest.Available(t)
-	t.Setenv("CODEAF_HOME", t.TempDir())
+	home := t.TempDir()
+	d3DiagBase(home)
+	t.Setenv("CODEAF_HOME", home)
+	t.Cleanup(func() { *beforeRemove = time.Now() })
 	c, err := cell.CreateIn(t.TempDir(), cell.Options{Class: cell.HostBound})
 	must(t, err)
 	store := &closingCapture{start: make(chan struct{}), release: make(chan struct{})}
